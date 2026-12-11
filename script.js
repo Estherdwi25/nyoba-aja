@@ -13,7 +13,6 @@ const nilaiKecerahan = $("nilai-kecerahan");
 const sliderKursor = $("slider-kursor");
 const nilaiKursor = $("nilai-kursor");
 
-const musik = $("musik");
 const peredup = $("peredup");
 
 const dialogTentang = $("dialog-tentang");
@@ -34,7 +33,7 @@ function simpan(kunci, nilai) {
 /* ---------- Volume (1-100%) ---------- */
 function aturVolume(persen) {
   nilaiVolume.textContent = persen + "%";
-  musik.volume = persen / 100;
+  if (window.musikLatar) window.musikLatar.atur(persen);   // musik ada di umum.js
   simpan("jn-volume", persen);
 }
 
@@ -62,15 +61,6 @@ sliderKursor.addEventListener("input", () => {
   const p = window.aturKursor(Number(sliderKursor.value)); // juga menyimpan nilainya
   nilaiKursor.textContent = p + "%";
 });
-
-/* ---------- Musik latar ---------- */
-// Browser melarang suara otomatis, jadi musik mulai setelah klik pertama
-document.addEventListener("click", () => {
-  if (musik.paused) {
-    const janji = musik.play();
-    if (janji && janji.catch) janji.catch(() => {});
-  }
-}, { once: true });
 
 /* ---------- Buka / tutup layar pengaturan ---------- */
 function bukaPengaturan() {

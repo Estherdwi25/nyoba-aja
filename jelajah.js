@@ -11,12 +11,12 @@ try {
   peredup.style.opacity = ((100 - persen) / 100) * 0.85;
 } catch { /* abaikan */ }
 
-/* ---------- Gambar peta latar: kalau ada, bentuk pulau jadi transparan ---------- */
-const latarPeta = document.querySelector(".latar-peta");
-if (latarPeta) {
-  const tandai = () => document.body.classList.add("peta-gambar");
-  if (latarPeta.complete && latarPeta.naturalWidth > 0) tandai();
-  else latarPeta.addEventListener("load", tandai);
+/* ---------- Gambar mata angin: kalau ada, ganti mata angin bawaan ---------- */
+const gambarMataAngin = document.querySelector(".mata-angin img");
+if (gambarMataAngin) {
+  const pakai = () => gambarMataAngin.closest(".mata-angin").classList.add("ada-gambar");
+  if (gambarMataAngin.complete && gambarMataAngin.naturalWidth > 0) pakai();
+  else gambarMataAngin.addEventListener("load", pakai);
 }
 
 /* ---------- Nama pulau mengikuti kursor ---------- */

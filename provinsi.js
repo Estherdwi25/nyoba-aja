@@ -40,8 +40,10 @@ function mulai() {
     // Kalau fotonya belum ada, ikon cadangan tetap tampil.
     const kotak = kartu.querySelector(".gambar");
     const img = kotak.querySelector("img");
-    const calon = ["png", "webp", "jpg"].map((e) => `gambar/budaya/${slugProvinsi}/${kategori}.${e}`);
-    kotak.querySelector(".cadangan small").textContent = calon[0];   // petunjuk nama file
+    const calon = [
+  ...["png", "webp", "jpg"].map((e) => `gambar/budaya/${slugProvinsi}/${kategori}.${e}`),
+  ...["png", "webp", "jpg"].map((e) => `gambar/ikon/${kategori}.${e}`),
+];
     let n = 0;
     img.addEventListener("load", () => kotak.classList.add("ada-foto"));
     img.addEventListener("error", () => { if (++n < calon.length) img.src = calon[n]; });

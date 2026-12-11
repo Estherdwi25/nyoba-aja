@@ -1,3 +1,7 @@
+/* =====================================================================
+   HALAMAN SCAN 3D
+   Membuka kamera, membaca QR Code di flashcard, lalu langsung membuka tampilan 3D.
+   ===================================================================== */
 const NAMA = {
   "pakaian": "Pakaian Tradisional",
   "rumah": "Rumah Tradisional",
@@ -10,26 +14,28 @@ const video = $("video");
 const pemindai = $("pemindai");
 const pesanKamera = $("pesan-kamera");
 const statusEl = $("status");
+const diagEl = $("diagnosis");
 const hasilEl = $("hasil");
-
-/* ---------- Tombol Kembali: ke halaman kategori asal (kalau datang dari sana) ---------- */
+const btnCoba = $("btn-coba");
 const params = new URLSearchParams(location.search);
+
+/* Tombol Kembali: ke halaman informasi kategori asal (kalau datang dari sana) */
 if (params.get("pulau") && params.get("provinsi") && NAMA[params.get("kategori")]) {
   $("btn-kembali").href =
     `kategori.html?pulau=${params.get("pulau")}&provinsi=${encodeURIComponent(params.get("provinsi"))}` +
-    `&kategori=${params.get("kategori")}&item=${params.get("item") || 0}&v=${params.get("v") || 0}`;
+    `&kategori=${params.get("kategori")}&item=${params.get("item") || 0}`;
 }
 
-/* ---------- Kamera ---------- */
-let aliran = null;      // MediaStream
+let aliran = null;        // MediaStream dari kamera
 let memindai = false;
+let sudahTerbaca = false;
+let detektor = null;      // BarcodeDetector bawaan browser (kalau ada)
+let sedangDeteksi = false;
+
 const kanvas = document.createElement("canvas");
 const ctx = kanvas.getContext ? kanvas.getContext("2d", { willReadFrequently: true }) : null;
 
-const diagEl = $("diagnosis");
-const btnCoba = $("btn-coba");
-
-/* Tampilkan pesan masalah kamera + rincian teknis + tombol coba lagi */
+/* ---------- Pesan masalah ---------- */
 function pesan(teks, teknis) {
   pemindai.classList.remove("menyala");
   pesanKamera.textContent = teks;
@@ -38,22 +44,48 @@ function pesan(teks, teknis) {
   diagEl.textContent = teknis ? `Rincian teknis: ${teknis}` : "";
 }
 
+function pesanGalat(err) {
+  const nama = (err && err.name) || "Error";
+  if (nama === "NotAllowedError" || nama === "SecurityError" || nama === "PermissionDeniedError") {
+    pesan('Izin kamera ditolak. Klik ikon gembok atau kamera di sebelah alamat (bagian atas browser), ' +
+          'ubah "Kamera" menjadi "Izinkan", lalu klik "Coba kamera lagi". ' +
+          'Kalau memakai pratinjau di dalam VS Code, buka lewat Chrome atau Edge.', nama);
+  } else if (nama === "NotFoundError" || nama === "DevicesNotFoundError") {
+    pesan('Kamera tidak ditemukan. Pastikan perangkat punya kamera dan kameranya aktif, atau pakai "Pindai dari foto".', nama);
+  } else if (nama === "NotReadableError" || nama === "TrackStartError" || nama === "AbortError") {
+    pesan("Kamera sedang dipakai aplikasi lain (misalnya Zoom, Google Meet, atau tab lain). Tutup dulu, lalu klik Coba kamera lagi.", nama);
+  } else {
+    pesan('Kamera tidak bisa dibuka. Klik "Coba kamera lagi" atau pakai "Pindai dari foto".', `${nama}: ${err && err.message}`);
+  }
+}
+
+/* ---------- Menyalakan kamera ---------- */
+async function dapatkanAliran() {
+  const minta = (video) => navigator.mediaDevices.getUserMedia({ video, audio: false });
+  try {
+    // kamera belakang kalau ada, resolusi cukup tinggi supaya QR kecil tetap terbaca
+    return await minta({ facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } });
+  } catch (err) {
+    // PC / laptop tanpa kamera belakang: coba kamera apa saja
+    if (err && ["OverconstrainedError", "NotFoundError", "TypeError"].includes(err.name)) return await minta(true);
+    throw err;
+  }
+}
+
 async function nyalakanKamera() {
+  matikanKamera();
+  sudahTerbaca = false;
   hasilEl.hidden = true;
   statusEl.textContent = "";
   btnCoba.hidden = true;
   diagEl.hidden = true;
-  pesanKamera.textContent = "Membuka kamera…";
   pemindai.classList.remove("menyala");
+  pesanKamera.textContent = "Membuka kamera…";
 
   const alamat = location.origin;
-  const aman = window.isSecureContext || ["localhost", "127.0.0.1"].includes(location.hostname);
-
-  if (!aman) {
-    pesan(`Browser memblokir kamera di alamat ini (${alamat}). ` +
-          `Buka lewat http://localhost atau http://127.0.0.1, atau lewat https. ` +
-          `Kamu juga bisa memakai tombol "Pindai dari foto".`,
-          `alamat tidak aman: ${alamat}`);
+  if (!(window.isSecureContext || ["localhost", "127.0.0.1"].includes(location.hostname))) {
+    pesan(`Browser memblokir kamera di alamat ini (${alamat}). Buka lewat http://localhost atau http://127.0.0.1, ` +
+          `atau lewat https. Kamu juga bisa memakai tombol "Pindai dari foto".`, `alamat tidak aman: ${alamat}`);
     return;
   }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -62,41 +94,34 @@ async function nyalakanKamera() {
     return;
   }
 
+  // Kalau izin belum dijawab dalam 4 detik, beri petunjuk (tetap menunggu jawaban pemain)
+  const petunjuk = setTimeout(() => {
+    pesanKamera.textContent = 'Masih menunggu kamera. Kalau muncul kotak izin di browser, klik "Izinkan". ' +
+                              'Kalau tidak muncul, klik ikon kamera atau gembok di sebelah alamat lalu izinkan kamera.';
+    btnCoba.hidden = false;
+  }, 4000);
+
   try {
-    try {
-      aliran = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: "environment" } },   // kamera belakang kalau ada
-        audio: false,
-      });
-    } catch (err) {
-      // Laptop/PC tanpa kamera belakang: coba lagi dengan kamera apa saja
-      if (err && (err.name === "OverconstrainedError" || err.name === "NotFoundError")) {
-        aliran = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-      } else {
-        throw err;
-      }
-    }
+    aliran = await dapatkanAliran();
   } catch (err) {
-    const nama = (err && err.name) || "Error";
-    if (nama === "NotAllowedError" || nama === "SecurityError" || nama === "PermissionDeniedError") {
-      pesan('Izin kamera ditolak. Klik ikon gembok atau kamera di sebelah alamat (bagian atas browser), ' +
-            'ubah "Kamera" menjadi "Izinkan", lalu klik "Coba kamera lagi". ' +
-            'Kalau memakai pratinjau di dalam VS Code, buka lewat Chrome atau Edge.', nama);
-    } else if (nama === "NotFoundError" || nama === "DevicesNotFoundError") {
-      pesan('Kamera tidak ditemukan. Pastikan perangkat punya kamera dan kameranya aktif, atau pakai "Pindai dari foto".', nama);
-    } else if (nama === "NotReadableError" || nama === "TrackStartError" || nama === "AbortError") {
-      pesan("Kamera sedang dipakai aplikasi lain (misalnya Zoom, Google Meet, atau tab lain). Tutup dulu, lalu klik Coba kamera lagi.", nama);
-    } else {
-      pesan('Kamera tidak bisa dibuka. Klik "Coba kamera lagi" atau pakai "Pindai dari foto".', `${nama}: ${err && err.message}`);
-    }
+    clearTimeout(petunjuk);
+    pesanGalat(err);
     return;
   }
+  clearTimeout(petunjuk);
 
+  // PENTING: video langsung ditampilkan dan pemindaian langsung jalan,
+  // tanpa menunggu play() selesai (di sebagian browser play() bisa tidak kunjung selesai).
   video.srcObject = aliran;
-  try { await video.play(); } catch { /* beberapa browser memutar otomatis */ }
+  video.muted = true;
+  const janji = video.play();
+  if (janji && janji.catch) janji.catch(() => {});
   pemindai.classList.add("menyala");
-  statusEl.textContent = "Mencari QR Code…";
+  btnCoba.hidden = true;
+  statusEl.textContent = "Kamera aktif. Mencari QR Code…";
+
   memindai = true;
+  siapkanDetektor();
   requestAnimationFrame(pindaiBingkai);
 }
 
@@ -106,91 +131,134 @@ function matikanKamera() {
   video.srcObject = null;
 }
 
-/* ---------- Membaca QR dari gambar kamera ---------- */
+/* ---------- Membaca QR ---------- */
+async function siapkanDetektor() {
+  detektor = null;
+  if (!("BarcodeDetector" in window)) return;
+  try {
+    const format = await BarcodeDetector.getSupportedFormats();
+    if (format.includes("qr_code")) detektor = new BarcodeDetector({ formats: ["qr_code"] });
+  } catch { /* pakai jsQR saja */ }
+}
+
+function dapat(teks) {
+  if (sudahTerbaca) return;
+  sudahTerbaca = true;
+  tanganiHasil(teks);
+}
+
 let terakhir = 0;
+let bingkaiKe = 0;
 function pindaiBingkai(waktu) {
   if (!memindai) return;
   requestAnimationFrame(pindaiBingkai);
-  if (waktu - terakhir < 100) return;           // ±10 kali per detik sudah cukup
+  if (waktu - terakhir < 120) return;                 // sekitar 8 kali per detik
   terakhir = waktu;
 
-  if (video.readyState < 2 || !video.videoWidth || !ctx) return;
+  const w = video.videoWidth, h = video.videoHeight;
+  if (video.readyState < 2 || !w || !h) return;       // gambar kamera belum siap
+  if (++bingkaiKe === 1) statusEl.textContent = `Kamera aktif (${w}×${h}). Mencari QR Code…`;
 
-  const skala = Math.min(1, 640 / video.videoWidth);   // kecilkan supaya ringan
-  kanvas.width = Math.round(video.videoWidth * skala);
-  kanvas.height = Math.round(video.videoHeight * skala);
+  // 1) Pemindai bawaan browser (lebih cepat dan akurat), kalau tersedia
+  if (detektor && !sedangDeteksi) {
+    sedangDeteksi = true;
+    detektor.detect(video)
+      .then((hasil) => { if (hasil && hasil[0] && hasil[0].rawValue) dapat(hasil[0].rawValue); })
+      .catch(() => { detektor = null; })
+      .finally(() => { sedangDeteksi = false; });
+  }
+
+  // 2) jsQR (jalan di semua browser). Resolusi cukup besar, dan mengenali QR berwarna terbalik juga.
+  if (!ctx || typeof jsQR !== "function") return;
+  const skala = Math.min(1, 1024 / Math.max(w, h));
+  kanvas.width = Math.round(w * skala);
+  kanvas.height = Math.round(h * skala);
   ctx.drawImage(video, 0, 0, kanvas.width, kanvas.height);
-
   const data = ctx.getImageData(0, 0, kanvas.width, kanvas.height);
-  const kode = jsQR(data.data, data.width, data.height, { inversionAttempts: "dontInvert" });
-  if (kode && kode.data) tanganiHasil(kode.data);
+  const kode = jsQR(data.data, data.width, data.height, { inversionAttempts: "attemptBoth" });
+  if (kode && kode.data) dapat(kode.data);
 }
 
-/* ---------- Apa yang dilakukan setelah QR terbaca ---------- */
+/* ---------- Setelah QR terbaca ---------- */
 let pewaktu = null;
+
+function namaProvinsi(slugProv) {
+  const jadi = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  for (const pulau of Object.values(window.DATA_PROVINSI || {})) {
+    const ketemu = pulau.provinsi.find((x) => jadi(x.nama) === slugProv);
+    if (ketemu) return ketemu.nama;
+  }
+  return slugProv.split("-").map((k) => k.charAt(0).toUpperCase() + k.slice(1)).join(" ");
+}
 
 function tanganiHasil(teks) {
   matikanKamera();
   pemindai.classList.remove("menyala");
   pesanKamera.textContent = "QR Code terbaca";
   statusEl.textContent = "";
+  btnCoba.hidden = true;
   clearTimeout(pewaktu);
 
-  const t = teks.trim();
-  const cocok = window.cariBerdasarkanKode ? window.cariBerdasarkanKode(t) : null;
-  const GLB = /\.(glb|gltf)(\?.*)?$/i;
+  let t = String(teks).trim();
+  const cariTujuan = window.cariTujuan3D || (() => null);
+  const uraiKode = window.uraiKodeKategori || (() => null);
 
-  let sumber = null;       // tautan / file model
-  let urlPenampil = null;  // alamat halaman penampil 3D di dalam aplikasi
+  // QR berupa tautan situs yang memuat ?kode=xxx -> ambil kode-nya
+  try {
+    const k = new URL(t).searchParams.get("kode");
+    if (k && uraiKode(k.trim())) t = k.trim();
+  } catch { /* bukan tautan */ }
 
-  if (cocok) {
-    const it = cocok.item;
-    const semua = [it.model3d, ...(it.varian || []).map((v) => v.model3d)].filter(Boolean);
-    sumber = semua[0] || null;
-    if (semua.some((s) => GLB.test(s))) {
-      urlPenampil = `model3d.html?prov=${encodeURIComponent(cocok.provinsi)}&kat=${encodeURIComponent(cocok.kategori)}` +
-                    `&item=${cocok.indeks}&v=${cocok.varian}`;
-    }
-  } else if (/^https?:\/\//i.test(t) || /^(?!.*\.\.)[\w\-./]+\.(glb|gltf)$/i.test(t)) {
-    sumber = t;
-    if (GLB.test(t)) {
-      urlPenampil = `model3d.html?src=${encodeURIComponent(t)}&nama=${encodeURIComponent("Model 3D")}` +
-                    `&kembali=${encodeURIComponent(location.pathname.split("/").pop() + location.search)}`;
+  let judul = "QR Code tidak dikenali";
+  let isi = `Isi QR: ${teks}`;
+  let url = null, otomatis = false, tabBaru = false, label = "Buka tampilan 3D";
+
+  const tujuan = cariTujuan(t);       // kode kategori, contoh "aceh-pakaian" -> link 3D
+  const kategori = uraiKode(t);
+
+  if (tujuan) {
+    judul = `${NAMA[tujuan.kategori]} ${namaProvinsi(tujuan.provinsi)}`;
+    isi = "Membuka tampilan 3D…";
+    url = tujuan.url; otomatis = true;
+  } else if (kategori) {
+    judul = `${NAMA[kategori.kategori]} ${namaProvinsi(kategori.provinsi)}`;
+    isi = "Tampilan 3D untuk kategori ini belum tersedia.";
+  } else if (/^https?:\/\//i.test(t)) {
+    // QR langsung berisi tautan (contoh: link OmniView)
+    let host = "";
+    try { host = new URL(t).hostname; } catch { /* abaikan */ }
+    url = t;
+    if (window.hostDipercaya && window.hostDipercaya(t)) {
+      judul = "QR Code terbaca"; isi = "Membuka tampilan 3D…"; otomatis = true;
+    } else {
+      judul = "Tautan dari QR Code";
+      isi = `Tautan ke ${host || t}. Buka hanya kalau kamu percaya sumbernya.`;
+      tabBaru = true; label = "Buka tautan";
     }
   }
 
-  $("hasil-judul").textContent = cocok ? cocok.item.nama : (sumber ? "QR Code terbaca" : "QR Code tidak dikenali");
-  $("hasil-isi").textContent = cocok
-    ? `${NAMA[cocok.kategori] || "Budaya"}` + (sumber ? "" : " — model 3D untuk item ini belum tersedia.")
-    : (sumber ? sumber : `Isi QR: ${teks}`);
+  $("hasil-judul").textContent = judul;
+  $("hasil-isi").textContent = isi;
 
   const buka = $("hasil-buka");
-  if (urlPenampil) {
-    // Model GLB dibuka di penampil 3D di dalam aplikasi, langsung otomatis
-    buka.href = urlPenampil;
-    buka.removeAttribute("target");
-    buka.querySelector(".teks-tombol").textContent = "Lihat model 3D";
+  if (url) {
+    buka.href = url;
+    if (tabBaru) { buka.target = "_blank"; buka.rel = "noopener"; } else { buka.removeAttribute("target"); }
+    buka.querySelector(".teks-tombol").textContent = label;
     buka.hidden = false;
-    pewaktu = setTimeout(() => pergi(buka.href), 900);
-  } else if (sumber && /^https?:\/\//i.test(sumber)) {
-    // Tautan biasa (bukan GLB): buka di tab baru
-    buka.href = sumber;
-    buka.target = "_blank";
-    buka.querySelector(".teks-tombol").textContent = "Buka model 3D";
-    buka.hidden = false;
+    if (otomatis) pewaktu = setTimeout(() => pergi(url), 700);      // langsung diarahkan
   } else {
     buka.hidden = true;
   }
-
   hasilEl.hidden = false;
 }
 
-/* Pindah halaman dengan zoom buram */
+/* ---------- Pindah halaman dengan zoom buram ---------- */
 let sedangPergi = false;
 function pergi(url) {
   if (sedangPergi) return;
   sedangPergi = true;
-  const el = document.getElementById("halaman");
+  const el = $("halaman");
   const r = hasilEl.getBoundingClientRect();
   el.style.transformOrigin = `${r.left + r.width / 2}px ${r.top + r.height / 2}px`;
   el.style.setProperty("--skala", "2.2");
@@ -226,10 +294,10 @@ $("input-foto").addEventListener("change", (e) => {
     kanvas.height = Math.round(gambar.height * skala);
     ctx.drawImage(gambar, 0, 0, kanvas.width, kanvas.height);
     URL.revokeObjectURL(url);
-
     const data = ctx.getImageData(0, 0, kanvas.width, kanvas.height);
     const kode = jsQR(data.data, data.width, data.height, { inversionAttempts: "attemptBoth" });
     if (kode && kode.data) {
+      sudahTerbaca = true;
       tanganiHasil(kode.data);
     } else {
       statusEl.textContent = "QR Code tidak terbaca di foto. Coba foto lagi dengan QR yang jelas, terang, dan tidak terpotong.";
@@ -240,10 +308,19 @@ $("input-foto").addEventListener("change", (e) => {
   gambar.src = url;
 });
 
+/* ---------- Tombol & siklus halaman ---------- */
 btnCoba.addEventListener("click", nyalakanKamera);
-
 $("btn-ulang").addEventListener("click", () => { clearTimeout(pewaktu); nyalakanKamera(); });
 window.addEventListener("pagehide", matikanKamera);
-document.addEventListener("visibilitychange", () => { if (document.hidden) matikanKamera(); });
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) matikanKamera();
+  else if (!sudahTerbaca && !sedangPergi && !params.get("kode") && !aliran) nyalakanKamera();   // kembali dari aplikasi lain
+});
 
-nyalakanKamera();
+/* Dibuka lewat QR dari kamera HP biasa (qr.html?kode=aceh-pakaian): langsung diproses */
+if (params.get("kode")) {
+  sudahTerbaca = true;
+  tanganiHasil(params.get("kode"));
+} else {
+  nyalakanKamera();
+}

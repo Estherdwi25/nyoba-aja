@@ -40,30 +40,6 @@ if (!window.DATA_PROVINSI) {
   svg.style.setProperty("--angkat", Math.max(pulau.lebar, pulau.tinggi) * 0.007 + "px");
 
   pulau.provinsi.forEach((p, i) => buatProvinsi(p, i));
-  tampilkanInfoPulau();
-}
-
-/* ---------- Kartu informasi ---------- */
-function isiKartu(judul, teks) {
-  const j = document.getElementById("judul-kartu");
-  const isi = document.getElementById("isi-kartu");
-  j.textContent = judul;
-  j.classList.toggle("panjang", judul.length > 14);
-  isi.replaceChildren();
-  String(teks || "").split("\n").filter(Boolean).forEach((baris) => {
-    const p = document.createElement("p");
-    p.textContent = baris;
-    isi.appendChild(p);
-  });
-  isi.scrollTop = 0;
-}
-function tampilkanInfoPulau() {
-  const info = window.INFO_PULAU && window.INFO_PULAU[slug];
-  isiKartu(pulau.nama, info || "Informasi tentang pulau ini akan segera hadir.");
-}
-function tampilkanInfoProvinsi(p) {
-  const info = window.INFO_PROVINSI && window.INFO_PROVINSI[p.nama];
-  if (info) isiKartu(p.nama, info); else tampilkanInfoPulau();
 }
 
 /* ---------- Nama provinsi mengikuti kursor ---------- */
@@ -88,9 +64,9 @@ function buatProvinsi(p, i) {
   el.setAttribute("aria-label", p.nama);
   lapisan.appendChild(el);
 
-  el.addEventListener("mouseenter", (e) => { sorot(el, p); tampilkanLabel(p.nama, e.clientX, e.clientY); tampilkanInfoProvinsi(p); });
+  el.addEventListener("mouseenter", (e) => { sorot(el, p); tampilkanLabel(p.nama, e.clientX, e.clientY); });
   el.addEventListener("mousemove", (e) => tampilkanLabel(p.nama, e.clientX, e.clientY));
-  el.addEventListener("mouseleave", () => { lepas(); sembunyikanLabel(); tampilkanInfoPulau(); });
+  el.addEventListener("mouseleave", () => { lepas(); sembunyikanLabel(); });
 
   // Klik / Enter: pilih provinsi
   el.addEventListener("click", () => pilihProvinsi(el, p));
@@ -101,11 +77,10 @@ function buatProvinsi(p, i) {
   // Navigasi keyboard
   el.addEventListener("focus", () => {
     sorot(el, p);
-    tampilkanInfoProvinsi(p);
     const r = el.getBoundingClientRect();
     tampilkanLabel(p.nama, r.left + r.width / 2, r.top + r.height / 2);
   });
-  el.addEventListener("blur", () => { lepas(); sembunyikanLabel(); tampilkanInfoPulau(); });
+  el.addEventListener("blur", () => { lepas(); sembunyikanLabel(); });
 }
 
 /* Salinan provinsi diletakkan di lapisan paling atas supaya tidak

@@ -81,21 +81,6 @@ body {
   fill: none; stroke: var(--hitam); stroke-width: 1.8;
   stroke-linecap: round; stroke-linejoin: round;
 }
-/* ruang foto kosong: tampil sampai file fotonya dimasukkan */
-.gbr.kosong {
-  gap: .25rem;
-  align-content: center;
-  border: 2px dashed rgba(0, 0, 0, .35);
-}
-.gbr.kosong svg { width: 34%; height: 34%; opacity: .6; }
-.gbr.kosong small {
-  max-width: 92%;
-  font-size: clamp(.5rem, .7vw, .8rem);
-  line-height: 1.2;
-  text-align: center;
-  color: rgba(0, 0, 0, .55);
-  overflow-wrap: anywhere;
-}
 .gbr:hover { transform: scale(1.03); }
 .gbr:focus-visible { outline: 3px solid var(--hitam); outline-offset: 3px; }
 .gbr.aktif { background: var(--kartu); }
@@ -141,14 +126,7 @@ body {
   font-weight: 700;
   line-height: 1.2;
 }
-.info .sub {
-  font-size: clamp(.7rem, .85vw, .95rem);
-  font-weight: 600;
-  line-height: 1.2;
-  opacity: .8;
-}
 .info p {
-  min-height: 0;
   font-size: clamp(.75rem, .95vw, 1.05rem);
   line-height: 1.45;
   display: -webkit-box;
@@ -163,22 +141,20 @@ body {
 .info.aktif p {              /* baris aktif: teks boleh digulir kalau panjang */
   display: block;
   max-height: 100%;
-  flex: 0 1 auto;
   overflow-y: auto;
   scrollbar-width: thin;
 }
 
 /* ---------- Panel kanan ---------- */
 .kanan {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
   gap: 2.4vh;
   min-height: 0;
   padding-bottom: 4vh;
 }
 
 .bingkai-qr {
-  flex: 1;
   min-height: 0;
   overflow-y: auto;
   scrollbar-width: none;

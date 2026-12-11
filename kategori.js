@@ -50,9 +50,16 @@ function mulai() {
   const pegangan = $("pegangan");
   const qrKartu = $("qr-kartu");
 
+  /* "gambar" boleh berupa nama file saja (pakaian-1.png) -> diambil dari gambar/budaya/<provinsi>/,
+     atau alamat lengkap (gambar/..., https://...). */
+  function alamatGambar(g) {
+    if (!g) return null;
+    if (/^(https?:|data:|\/)/i.test(g) || g.includes("/")) return g;
+    return `gambar/budaya/${slugP}/${g}`;
+  }
+
   const gambarEls = [];
   const infoEls = [];
-
 
   /* ---------- Bangun baris: gambar kecil + penjelasan ---------- */
   items.forEach((it, i) => {
@@ -65,13 +72,8 @@ function mulai() {
     // Kalau gambarnya belum ada, ikon cadangan yang tampil.
     const img = document.createElement("img");
     img.alt = "";
-    const sumber = it.foto || it.gambar || `${kat}-${i + 1}.png`;
-    img.addEventListener("error", () => {
-      // foto belum ada -> tampilkan ruang foto + nama file yang harus diisi
-      g.classList.add("kosong");
-      g.innerHTML = IKON[kat] + `<small>${sumber.split("/").pop()}</small>`;
-    });
-    img.src = sumber;
+    img.addEventListener("error", () => { g.innerHTML = IKON[kat]; });
+    img.src = alamatGambar(it.gambar) || `gambar/budaya/${slugP}/${kat}-${i + 1}.png`;
     g.appendChild(img);
     g.addEventListener("click", () => pilih(i));
     kolom.appendChild(g);
@@ -83,15 +85,7 @@ function mulai() {
     h.textContent = it.nama;
     const p = document.createElement("p");
     p.textContent = it.deskripsi;
-    inf.append(h);
-    if (it.subjudul) {
-      const s = document.createElement("div");
-      s.className = "sub";
-      s.textContent = it.subjudul;
-      inf.append(s);
-    }
-    inf.append(p);
-
+    inf.append(h, p);
     inf.addEventListener("click", () => pilih(i));
     panel.appendChild(inf);
     infoEls.push(inf);
@@ -178,7 +172,7 @@ function mulai() {
   /* ---------- Tautan ke halaman pemindai (membawa konteks supaya tombol Kembali tepat) ---------- */
   function perbaruiQR() {
     qrKartu.href =
-      `qr.html?pulau=${slug}&provinsi=${encodeURIComponent(provinsi.nama)}&kategori=${kat}&item=${items[aktif].itemQR ?? aktif}`;
+      `qr.html?pulau=${slug}&provinsi=${encodeURIComponent(provinsi.nama)}&kategori=${kat}&item=${aktif}`;
   }
 
   /* ---------- Klik QR: zoom buram ke halaman QR ---------- */

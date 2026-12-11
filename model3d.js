@@ -119,6 +119,13 @@ mv.addEventListener("progress", (e) => {
 mv.addEventListener("error", () => {
   tampilkanGalat("Model 3D gagal dimuat.<br>Periksa nama file dan pastikan formatnya .glb.");
 });
+mv.addEventListener("load", () => {
+  console.log("MODEL BERHASIL DIMUAT!");
+  console.log("Ukuran model:", JSON.stringify(mv.getDimensions()));
+  console.log("Posisi model:", JSON.stringify(mv.getBoundingBoxCenter()));
+  console.log("Kamera:", mv.getCameraOrbit());
+  console.log("Target kamera:", mv.getCameraTarget());
+});
 
 if (!item && !srcLangsung) {
   tampilkanGalat("Model 3D tidak ditemukan.<br>Pindai QR Code di flashcard lagi.");

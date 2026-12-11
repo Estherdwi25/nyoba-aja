@@ -37,6 +37,7 @@ body {
 .penampil model-viewer {
   width: 100%;
   height: 100%;
+  background: #dce8f0;
   --poster-color: transparent;
 }
 
